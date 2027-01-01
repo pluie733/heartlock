@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1a070c">
+<title>HEARTLOCK · 心锁</title>
+<style>
+@font-face{font-family:IS;src:url(InstrumentSerif-Regular.ttf)}
+@font-face{font-family:CI;src:url(CormorantGaramond-Italic.ttf)}
+@font-face{font-family:SC;src:url(NotoSerifSC.ttf)}
+@font-face{font-family:N;src:url(vf.ttf)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#f7f4ee;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}
+#home{position:fixed;inset:0;background:#f7f4ee;color:#1d1718;font-family:N,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 18px) 22px calc(env(safe-area-inset-bottom) + 14px)}
+#home .bar{width:100%;display:flex;justify-content:space-between;font-size:13px;font-weight:600;letter-spacing:.04em}
+#home .clock{margin-top:9vh;font:300 86px/1 IS,serif;letter-spacing:.02em}
+#home .date{margin-top:8px;font-size:12px;letter-spacing:.32em;color:#8b7f7a}
+#home .mark{margin-top:5vh;text-align:center}
+#home .mark b{display:block;font:400 30px IS,serif;letter-spacing:.34em;font-weight:400}
+#home .mark i{display:block;margin-top:6px;font:500 14px SC,serif;letter-spacing:.9em;color:#8e1b2b;font-style:normal;padding-left:.9em}
+#home .grid{margin-top:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:22px 16px;width:100%;max-width:380px}
+#home .app{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11px;letter-spacing:.08em;color:#3a3032}
+#home .ic{width:58px;height:58px;border-radius:16px;background:#1d1718;display:flex;align-items:center;justify-content:center}
+#home .ic svg{width:26px;height:26px;fill:#f7f4ee}
+#home .ic.red{background:#8e1b2b}
+#home .dock{margin-top:26px;width:100%;max-width:380px;display:flex;justify-content:space-around;padding:12px 8px;border-top:1px solid rgba(29,23,24,.14)}
+#home .dock .ic{width:52px;height:52px;border-radius:15px}
+#replay{position:absolute;right:18px;top:calc(env(safe-area-inset-top) + 44px);font-size:11px;letter-spacing:.2em;color:#8b7f7a;background:none;border:1px solid rgba(29,23,24,.18);border-radius:20px;padding:6px 12px}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#skip{position:fixed;right:16px;top:calc(env(safe-area-inset-top) + 14px);z-index:5;font:600 11px N,sans-serif;letter-spacing:.24em;color:rgba(236,226,218,.7);background:rgba(0,0,0,.18);border:1px solid rgba(236,226,218,.3);border-radius:20px;padding:7px 13px}
+.hide{display:none!important}
+</style></head><body>
+<div id="home">
+  <div class="bar"><span id="hbt">22:20</span><span>HEARTLOCK</span></div>
+  <div class="clock" id="hclock">22:20</div>
+  <div class="date" id="hdate">FRIDAY · 2027.01.01</div>
+  <div class="mark"><b>HEARTLOCK</b><i>心锁</i></div>
+  <button id="replay">REPLAY</button>
+  <div class="grid" id="hgrid"></div>
+  <div class="dock" id="hdock"></div>
+</div>
+<canvas id="cv"></canvas>
+<button id="skip">SKIP</button>
+<script>
+/* ============ HEARTLOCK 开屏 ============
+   ?to=https://你的小手机.pages.dev   解锁后跳转到这个地址
+   ?demo=1                            自动演示（不用手拖）
+   window.HEARTLOCK_DONE = ()=>{}     也可以在页面里自定义解锁后做什么
+*/
+const Q=new URLSearchParams(location.search),TO=Q.get('to'),DEMO=Q.get('demo')==='1'||!!window.__REC;
+const cv=document.getElementById('cv'),X=cv.getContext('2d');
+const LW=1080,LH=1920,PI=Math.PI;
+const cl=(t,a,b)=>Math.max(0,Math.min(1,(t-a)/(b-a)));
+const eo=t=>1-Math.pow(1-Math.max(0,Math.min(1,t)),3);
+const ei=t=>{t=Math.max(0,Math.min(1,t));return t*t*t};
+const eio=t=>t<=0?0:t>=1?1:t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const back=t=>{t=Math.max(0,Math.min(1,t));const c1=1.6,c3=c1+1;return 1+c3*Math.pow(t-1,3)+c1*Math.pow(t-1,2)};
+const lerp=(a,b,k)=>a+(b-a)*k;
+function R(n){let x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)}
+const IMG={};const NAMES=['body_pearl','key_v','shackle_silver','pearls','lace_black','letter','stamps','rose','ribbon','petal0','petal1','petal2','petal3','petal4','petal5'];
+// ---------- geometry (logical 1080x1920) ----------
+const BW=560,BS=BW/728,BH=730*BS,BX=540-BW/2,BY=620;          // lock body
+const KH={x:540,top:BY+352*BS,cy:BY+390*BS};                     // keyhole
+const RUBY=[540+(365-364)*BS,BY+267*BS];
+const KS=.78,KW=250*KS,KHh=700*KS,KAX=126*KS;                    // key scale, tip anchor at (126,700)
+const IDLE={x:880,y:770,r:.2};
+// ---------- viewport ----------
+let S=1,OX=0,OY=0,DPR=1;
+function fit(){DPR=Math.min(2,window.devicePixelRatio||1);const w=innerWidth,h=innerHeight;cv.width=Math.round(w*DPR);cv.height=Math.round(h*DPR);
+ S=Math.max(w/LW,h/LH);OX=(w-LW*S)/2;OY=(h-LH*S)/2}
+addEventListener('resize',fit);
+const toL=(cx,cy)=>[(cx-OX)/S,(cy-OY)/S];
+// ---------- prebaked decor ----------
+function bake(n,w,rot,sh){const im=IMG[n],h=w*im.height/im.width,pad=60,c=document.createElement('canvas');const d=Math.ceil(Math.hypot(w,h))+pad*2;c.width=c.height=d;const g=c.getContext('2d');
+ g.translate(d/2,d/2);g.rotate(rot);g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=sh;g.shadowOffsetY=sh*.6;g.drawImage(im,-w/2,-h/2,w,h);return c}
+let DEC=[];
+const grain=document.createElement('canvas');grain.width=grain.height=256;
+(function(){const g=grain.getContext('2d'),d=g.createImageData(256,256);for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}g.putImageData(d,0,0)})();
+// lock halves + shackle canvas
+let HALF=[],SHK=null,BODYC=null;
+function prep(){
+ DEC=[ // [canvas,x,y,depth,tIn,alpha]
+  [bake('letter',400,-.2,24),210,330,.5,.5,.78],
+  [bake('stamps',330,.16,24),170,1560,.6,.8,.9],
+  [bake('pearls',980,-.12,14),540,470,.35,.6,.95],
+  [bake('ribbon',620,.35,24),260,1700,.7,1.0,.95],
+  [bake('rose',330,-.5,30),900,1610,.9,1.1,1],
+  [bake('lace_black',1200,0,10),540,1880,.3,.4,1],
+  [bake('petal1',70,.6,12),760,1520,1.2,1.3,1],[bake('petal4',60,2.1,12),120,1180,1.2,1.35,1],[bake('petal3',56,1.2,12),980,1120,1.3,1.4,1],[bake('petal0',60,.3,12),330,560,1.2,1.2,1],
+ ];
+ const b=IMG.body_pearl;for(let s=0;s<2;s++){const c=document.createElement('canvas');c.width=364;c.height=730;c.getContext('2d').drawImage(b,-s*364,0);HALF.push(c)}
+}
+// ---------- state ----------
+let T0=performance.now(),snapT=null,doneT=null,drag=null,key={x:1300,y:-200,r:.6},rel=null,autoFly=null,finished=false;
+function now(){return (performance.now()-T0)/1000}
+function keyPoseIntro(t){const k=eo(cl(t,1.9,2.9));const bob=Math.sin(t*1.6)*6,rb=Math.sin(t*1.2)*.025;
+ return {x:lerp(1320,IDLE.x,k)+Math.sin(k*PI)*-60,y:lerp(-260,IDLE.y,k)+bob*k,r:lerp(.9,IDLE.r,k)+rb*k}}
+function keyHit(px,py){const p=key;const dx=px-p.x,dy=py-p.y;const c=Math.cos(-p.r),s=Math.sin(-p.r);const lx=dx*c-dy*s,ly=dx*s+dy*c;return lx>-110&&lx<110&&ly>-KHh-30&&ly<40}
+// ---------- input ----------
+function down(e){if(snapT!=null||DEMO)return;const t=now();if(t<2.6)return;const [x,y]=toL(e.clientX,e.clientY);if(!keyHit(x,y))return;
+ drag={ox:x-key.x,oy:y-key.y,sx:x,sy:y,moved:0};cv.setPointerCapture&&cv.setPointerCapture(e.pointerId)}
+function move(e){if(!drag)return;const [x,y]=toL(e.clientX,e.clientY);drag.moved=Math.max(drag.moved,Math.hypot(x-drag.sx,y-drag.sy));key.x=x-drag.ox;key.y=y-drag.oy;key.r=lerp(key.r,0,.18)}
+function up(e){if(!drag)return;const t=now();const d=Math.hypot(key.x-KH.x,key.y-KH.top);
+ if(drag.moved<12){autoFly={t,from:{...key}}}
+ else if(d<170)startSnap(t);
+ else rel={t,from:{...key}};drag=null}
+cv.addEventListener('pointerdown',down);addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up);
+let SF=null;function startSnap(t){snapT=t;SF={x:key.x,y:key.y,r:key.r}}
+document.getElementById('skip').onclick=()=>{if(snapT==null){SF={x:key.x,y:key.y,r:key.r};snapT=now()-2.6}};
+document.getElementById('replay').onclick=()=>{if(TO)return;location.reload()};
+// ---------- drawing helpers ----------
+function heartPath(g,cx,cy,s){g.beginPath();for(let i=0;i<=80;i++){const a=i/80*2*PI;const x=16*Math.pow(Math.sin(a),3),y=-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a));i?g.lineTo(cx+x*s,cy+y*s+s*1.5):g.moveTo(cx+x*s,cy+y*s+s*1.5)}g.closePath()}
+function star(x,y,r,a){if(r<=0||a<=0)return;X.save();X.globalAlpha*=a;X.fillStyle='#fff';X.translate(x,y);X.beginPath();for(let k=0;k<4;k++){const an=k*PI/2;X.lineTo(Math.cos(an)*r,Math.sin(an)*r);X.lineTo(Math.cos(an+PI/4)*r*.18,Math.sin(an+PI/4)*r*.18)}X.closePath();X.fill();X.restore()}
+function spaced(str,x,y,tr){let w=0;for(const c of str)w+=X.measureText(c).width+tr;w-=tr;let cx=x-w/2;X.textAlign='left';for(const c of str){X.fillText(c,cx,y);cx+=X.measureText(c).width+tr}X.textAlign='center'}
+function chain(x0,y0,x1,y1,sag,a,seed){if(a<=0)return;X.save();X.globalAlpha*=a;X.strokeStyle='#cfccc8';X.lineWidth=2.6;const n=Math.floor(Math.hypot(x1-x0,y1-y0)/17);
+ let px=x0,py=y0;for(let i=1;i<=n;i++){const k=i/n;const x=lerp(x0,x1,k),y=lerp(y0,y1,k)+sag*4*k*(1-k);const mx=(px+x)/2,my=(py+y)/2,an=Math.atan2(y-py,x-px);
+  X.save();X.translate(mx,my);X.rotate(an);X.beginPath();X.ellipse(0,0,10,i%2?4.5:2,0,0,6.283);X.stroke();X.restore();px=x;py=y}X.restore()}
+function drawKey(p,sx,clipY,alpha){if(alpha<=0)return;X.save();X.globalAlpha*=alpha;
+ if(clipY!=null){X.beginPath();X.rect(-2000,-2000,5000,clipY+2000);X.clip()}
+ X.translate(p.x,p.y);X.rotate(p.r);X.scale(sx,1);X.shadowColor='rgba(0,0,0,.55)';X.shadowBlur=22;X.shadowOffsetX=10;X.shadowOffsetY=16;
+ X.drawImage(IMG.key_v,-KAX,-KHh,KW,KHh);X.shadowColor='transparent';
+ if(sx<.98){X.globalCompositeOperation='source-atop';X.fillStyle='rgba(0,0,0,'+(1-sx)*.35+')';X.fillRect(-KAX,-KHh,KW,KHh)}
+ X.restore()}
+// ---------- frame ----------
+function frame(t){
+ const W=cv.width,H=cv.height;X.setTransform(1,0,0,1,0,0);X.globalAlpha=1;X.globalCompositeOperation='source-over';X.clearRect(0,0,W,H);
+ X.setTransform(S*DPR,0,0,S*DPR,OX*DPR,OY*DPR);
+ const u=snapT==null?-1:t-snapT;
+ // camera
+ const zi=1+.1*(1-eio(cl(t,0,2.4)));const zp=u<0?1:1+9*ei(cl(u,2.55,4.0));const Z=zi*zp;const FX=540,FY=KH.cy;
+ X.translate(FX,FY);X.scale(Z,Z);X.translate(-FX,-FY);
+ // background
+ X.drawImage(IMG.velvet,-40,-40,LW+80,LH+80);
+ // focus darken during key macro
+ const foc=Math.sin(cl(t,2.5,3.5)*PI)*.32;
+ // decor with parallax
+ const par=Math.sin(t*.7)*8;
+ DEC.forEach((d,i)=>{const [c,x,y,dp,tin,al]=d;const k=eo(cl(t,tin,tin+1.1));if(k<=0)return;
+  let ox=par*dp,oy=(1-k)*40;if(u>2.3){const f=eo(cl(u,2.3,3.6));ox+=(x-540)*f*.5;oy+=(y-FY)*f*.5}
+  X.globalAlpha=k*al;X.save();X.translate(x+ox,y+oy);X.rotate(Math.sin(t*1.1+i)*.01*dp);X.drawImage(c,-c.width/2,-c.height/2);X.restore()});
+ X.globalAlpha=1;
+ if(foc>0){X.fillStyle='rgba(10,2,5,'+foc+')';X.fillRect(-100,-100,LW+200,LH+200)}
+ // chains from lock to edges
+ const la=eo(cl(t,1.0,1.9));const loose=u<0?0:eo(cl(u,1.9,2.9));
+ chain(-20,560,BX+70,BY+150,30+loose*260,la*(1-cl(u,2.6,3.2)),1);chain(LW+20,560,BX+BW-70,BY+150,30+loose*260,la*(1-cl(u,2.6,3.2)),2);
+ // inner light (behind halves)
+ const op=u<0?0:eio(cl(u,2.2,3.3));
+ if(op>0){X.save();const g=X.createRadialGradient(540,KH.cy-20,10,540,KH.cy-20,420);g.addColorStop(0,'rgba(255,250,238,'+op+')');g.addColorStop(.45,'rgba(247,232,200,'+op*.85+')');g.addColorStop(1,'rgba(232,200,150,0)');
+  X.fillStyle=g;heartPath(X,540,KH.cy-80,16*op+4);X.fill();X.restore()}
+ // lock
+ const lr=eo(cl(t,1.0,1.9));const lfl=Math.sin(t*1.4)*5;const tick=u>1.72&&u<1.9?Math.sin((u-1.72)*80)*3:0;
+ const lift=u<0?0:100*back(cl(u,1.8,2.35));
+ X.save();X.globalAlpha=lr;X.translate(tick,(1-lr)*70+lfl);
+ // shackle (behind body): legs aligned with stubs
+ const sk=373/360*BS,SWd=444*sk,SHd=667*sk,sx0=BX+(177-42*1.036)*BS,sy0=BY-330*BS-lift;
+ if(op<.98){X.save();X.globalAlpha*=1-cl(u,2.4,2.9);X.shadowColor='rgba(0,0,0,.5)';X.shadowBlur=30;X.shadowOffsetY=20;X.drawImage(IMG.shackle_silver,sx0,sy0,SWd,SHd);X.restore()}
+ // body halves
+ for(let s=0;s<2;s++){const hc=HALF[s];const th=op*1.25;const sxh=Math.cos(th);const dir=s?1:-1;
+  X.save();const ax=s?BX+BW:BX; // hinge at outer edge
+  X.translate(ax+dir*op*140,BY+op*20);X.transform(1,dir*-.12*Math.sin(th),0,1,0,0);X.scale(Math.max(sxh,.02),1);
+  X.shadowColor='rgba(0,0,0,.6)';X.shadowBlur=46;X.shadowOffsetY=34;
+  X.drawImage(hc,s?-364*BS:0,0,364*BS,BH);X.shadowColor='transparent';
+  // sweep highlight & shading
+  X.globalCompositeOperation='source-atop';
+  if(op>0){X.fillStyle='rgba(0,0,0,'+op*.45+')';X.fillRect(s?-364*BS:0,0,364*BS,BH)}
+  const sw=cl(t,1.9,2.6);if(sw>0&&sw<1){const bx=-200+sw*(BW+400)-(s?BW/2:0);const g=X.createLinearGradient(bx-80,0,bx+80,0);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');
+   X.fillStyle=g;X.fillRect(s?-364*BS:0,0,364*BS,BH)}
+  X.restore()}
+ X.restore();
+ // ruby glints
+ [[2.45,34],[3.9,22]].forEach(([t0,r])=>{const k=cl(t,t0,t0+.45);if(k>0&&k<1&&op<.1)star(RUBY[0]+10,RUBY[1]+lfl-8,r*Math.sin(k*PI),Math.sin(k*PI)*.9)});
+ // keyhole target hint
+ if(snapT==null&&t>3.2){const near=drag?Math.max(0,1-Math.hypot(key.x-KH.x,key.y-KH.top)/420):0;const p=.5+.5*Math.sin(t*3);
+  X.save();X.strokeStyle='rgba(240,214,160,'+(.18+.5*near)*(.6+.4*p)+')';X.lineWidth=2;X.beginPath();X.arc(KH.x,KH.cy+lfl,36+p*8+near*10,0,6.283);X.stroke();X.restore()}
+ // key pose
+ let kp,ksx=1,clip=null,ka=1;
+ if(snapT==null){
+  if(drag){kp={...key}}
+  else if(autoFly){const k=eio(cl(t,autoFly.t,autoFly.t+.7));kp={x:lerp(autoFly.from.x,KH.x,k),y:lerp(autoFly.from.y,KH.top-20,k)-Math.sin(k*PI)*80,r:lerp(autoFly.from.r,0,k)};if(k>=1){key={...kp};startSnap(t);autoFly=null}}
+  else if(rel){const k=eo(cl(t,rel.t,rel.t+.6));const ip=keyPoseIntro(t);kp={x:lerp(rel.from.x,ip.x,k),y:lerp(rel.from.y,ip.y,k),r:lerp(rel.from.r,ip.r,k)};if(k>=1)rel=null}
+  else kp=keyPoseIntro(t);
+  if(DEMO&&!drag){const k=eio(cl(t,3.5,4.3));if(k>0){const ip=keyPoseIntro(3.5);kp={x:lerp(ip.x,KH.x,k)+Math.sin(k*PI)*60,y:lerp(ip.y,KH.top-8,k)-Math.sin(k*PI)*90,r:lerp(ip.r,0,k)};if(k>=1){key={...kp};startSnap(4.3)}}}
+  if(!drag&&snapT==null)key={...kp};
+  const mz=Math.sin(cl(t,2.5,3.5)*PI)*.1;if(mz>0){X.save();X.translate(kp.x,kp.y-KHh/2);X.scale(1+mz,1+mz);X.translate(-kp.x,-(kp.y-KHh/2));drawKey(kp,1,null,1);X.restore()}else drawKey(kp,1,null,1);
+  // key glint
+  const kg=(t%3.2)/3.2;if(t>3&&kg<.25){const kk=kg/.25;star(kp.x+Math.sin(kp.r)*-(KHh-80),kp.y-Math.cos(kp.r)*(KHh-80),22*Math.sin(kk*PI),Math.sin(kk*PI)*.8)}
+ }else{
+  const f=SF;const a1=eio(cl(u,0,.35)),a2=eio(cl(u,.35,1.0));
+  kp={x:lerp(f.x,KH.x,a1),y:lerp(f.y,KH.top-6,a1)+a2*260+lfl,r:lerp(f.r,0,a1)};
+  if(u>.35)clip=KH.top+lfl+2;
+  const tu=cl(u,1.05,1.75);ksx=Math.cos(eio(tu)*1.42)+Math.sin(tu*PI)*.0;ksx=Math.max(.2,ksx);
+  ka=1-cl(u,2.2,2.6);
+  drawKey(kp,ksx,clip,ka*lr);
+  // champagne ring at keyhole
+  const rg=cl(u,.8,1.5);if(rg>0&&rg<1){X.save();X.globalAlpha=Math.sin(rg*PI)*.75;X.strokeStyle='#f3d9a4';X.shadowColor='#f0c878';X.shadowBlur=24;X.lineWidth=3;X.beginPath();X.ellipse(KH.x,KH.cy+lfl,38+rg*26,46+rg*30,0,0,6.283);X.stroke();X.restore()}
+ }
+ // flying petals when open
+ if(u>2.2){for(let i=0;i<14;i++){const k=cl(u,2.25+R(i)*.3,3.6+R(i)*.3);if(k<=0)continue;const an=R(i+20)*2*PI,dist=eo(k)*(300+R(i+40)*500);const x=540+Math.cos(an)*dist,y=KH.cy+Math.sin(an)*dist-80*k;
+  const im=IMG['petal'+(i%6)],w=44+R(i+60)*30;X.save();X.globalAlpha=1-k*.6;X.translate(x,y);X.rotate(k*6*(R(i+80)-.5));X.scale(1,.5+.5*Math.abs(Math.cos(k*7+i)));X.drawImage(im,-w/2,-w/2,w,w*im.height/im.width);X.restore()}}
+ // ---- texts (screen space, not zoomed) ----
+ X.setTransform(S*DPR,0,0,S*DPR,OX*DPR,OY*DPR);
+ const txA=eo(cl(t,2.6,3.4))*(u<0?1:1-cl(u,0,.4));
+ if(txA>0){X.globalAlpha=txA;X.textAlign='center';X.fillStyle='rgba(236,226,218,.85)';X.font='600 18px N';spaced('A PRIVATE WORLD AWAITS',540,176,9);
+  X.fillStyle='#efe6de';X.font='112px IS';spaced('HEARTLOCK',540,1338,20);
+  X.strokeStyle='rgba(236,226,218,.4)';X.lineWidth=1.2;X.beginPath();X.moveTo(300,1372);X.lineTo(460,1372);X.moveTo(620,1372);X.lineTo(780,1372);X.stroke();
+  X.fillStyle='#d7475a';X.font='500 40px SC';spaced('心锁',540,1386,24);
+  X.fillStyle='rgba(225,208,200,.8)';X.font='italic 36px CI';X.fillText('every heart has its own key',540,1450);
+  const pulse=.65+.35*Math.sin(t*2.4);X.globalAlpha=txA*pulse;X.fillStyle='#efe6de';X.font='600 19px N';spaced('INSERT YOUR KEY',540,1590,10);
+  X.globalAlpha=txA*.75;X.fillStyle='rgba(236,226,218,.8)';X.font='500 22px SC';spaced('拖动钥匙，对准锁孔',540,1634,8)}
+ if(u>.8){const a=Math.sin(cl(u,.85,2.1)*PI);if(a>0){X.globalAlpha=a;X.fillStyle='#f3e3c4';X.font='500 26px SC';spaced('旋转钥匙，开启专属空间',540,1400,10)}}
+ X.globalAlpha=1;
+ // grain
+ X.save();X.globalAlpha=.06;X.globalCompositeOperation='screen';X.translate(-Math.floor(R(Math.floor(t*30))*256),-Math.floor(R(Math.floor(t*30)+9)*256));X.fillStyle=X.createPattern(grain,'repeat');X.fillRect(0,0,LW+256,LH+256);X.restore();
+ // intro from black
+ const ia=1-cl(t,0,.9);if(ia>0){X.fillStyle='rgba(8,2,4,'+ia+')';X.fillRect(0,0,LW,LH)}
+ // heart-shaped passage into home (cut canvas → DOM home shows through)
+ if(u>2.7){const hs=ei(cl(u,2.7,4.0))*260+cl(u,2.7,2.9)*6;X.save();X.setTransform(S*DPR,0,0,S*DPR,OX*DPR,OY*DPR);X.globalCompositeOperation='destination-out';heartPath(X,540,KH.cy-40-hs*2,hs);X.fill();
+  if(hs>200){X.fillRect(0,0,LW,LH)}X.restore()}
+ homeAnim(u<0?0:cl(u,3.2,4.4));
+ if(u>=4.05&&!finished){finished=true;finish()}
+}
+// ---------- home ----------
+const ICONS={聊天:'M4 5h16v10H9l-5 4z',情书:'M3 6h18v12H3zM3 6l9 7 9-7',相册:'M4 5h16v14H4zM7 16l4-5 3 4 2-2 2 3z',日记:'M6 3h11v18H6zM9 7h6M9 11h6',音乐:'M9 17V5l10-2v12M9 17a3 3 0 1 1-3-3 3 3 0 0 1 3 3zM19 15a3 3 0 1 1-3-3 3 3 0 0 1 3 3z',钱包:'M3 7h18v12H3zM16 12h5v3h-5z',情侣空间:'M12 20s-8-5-8-11a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z',世界书:'M5 4h6v16H5zM13 4h6v16h-6z',设置:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11 2h2v4h-2zM11 18h2v4h-2zM2 11h4v2H2zM18 11h4v2h-4z',电话:'M6 3l4 4-2 3c1 2 3 4 5 5l3-2 4 4-3 3C10 19 5 14 3 6z',相机:'M3 8h4l2-3h6l2 3h4v11H3zM12 10a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',日历:'M4 5h16v15H4zM4 9h16M8 3v4M16 3v4'};
+function icon(n,red){const f=/[Mm].*[zZ]/.test(ICONS[n]);return `<div class="app"><div class="ic${red?' red':''}"><svg viewBox="0 0 24 24"><path d="${ICONS[n]}" ${f?'':'fill="none" stroke="#f7f4ee" stroke-width="2"'} fill-rule="evenodd"/></svg></div>${n}</div>`}
+document.getElementById('hgrid').innerHTML=['聊天','情书','相册','日记','音乐','钱包','情侣空间','世界书'].map((n,i)=>icon(n,n==='情侣空间')).join('');
+document.getElementById('hdock').innerHTML=['电话','相机','日历','设置'].map(n=>icon(n).replace(/<\/div>[^<]*<\/div>$/,'</div></div>')).join('');
+(function clock(){const d=new Date(),p=n=>String(n).padStart(2,'0');const s=p(d.getHours())+':'+p(d.getMinutes());if(!window.__REC){hclock.textContent=s;hbt.textContent=s;hdate.textContent=['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'][d.getDay()]+' · '+d.getFullYear()+'.'+p(d.getMonth()+1)+'.'+p(d.getDate())}setTimeout(clock,20000)})();
+const HEL=[...document.querySelectorAll('#home .clock,#home .date,#home .mark,#home .grid,#home .dock')];
+function homeAnim(p){HEL.forEach((el,i)=>{const k=eo(cl(p,i*.1,.55+i*.1));el.style.opacity=k;el.style.transform=`translateY(${(1-k)*18}px) scale(${1.04-.04*k})`})}
+function finish(){cv.classList.add('hide');document.getElementById('skip').classList.add('hide');
+ if(window.HEARTLOCK_DONE)return window.HEARTLOCK_DONE();if(TO)setTimeout(()=>location.href=TO,350)}
+if(TO)document.getElementById('replay').classList.add('hide');if(window.__REC)document.getElementById('skip').classList.add('hide');
+// ---------- boot ----------
+window.draw=(t)=>{frame(t)}; // for recording
+Promise.all([...NAMES.map(n=>new Promise(r=>{const i=new Image();i.onload=()=>{IMG[n]=i;r()};i.onerror=r;i.src='a/'+n+'.webp'})),
+ new Promise(r=>{const i=new Image();i.onload=()=>{IMG.velvet=i;r()};i.src='a/velvet.jpg'}),
+ document.fonts.load('112px IS'),document.fonts.load('italic 36px CI'),document.fonts.load('500 40px SC'),document.fonts.load('600 18px N')].map(p=>p.catch(()=>{}))).then(()=>{
+ fit();prep();homeAnim(0);window.READY=true;
+ if(!window.__REC){T0=performance.now();(function loop(){if(!finished){frame(now());requestAnimationFrame(loop)}})()}
+});
+</script></body></html>
