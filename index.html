@@ -118,7 +118,7 @@ function drawKey(p,sx,clipY,alpha){if(alpha<=0)return;X.save();X.globalAlpha*=al
  if(clipY!=null){X.beginPath();X.rect(-2000,-2000,5000,clipY+2000);X.clip()}
  X.translate(p.x,p.y);X.rotate(p.r);X.scale(sx,1);X.shadowColor='rgba(0,0,0,.55)';X.shadowBlur=22;X.shadowOffsetX=10;X.shadowOffsetY=16;
  X.drawImage(IMG.key_v,-KAX,-KHh,KW,KHh);X.shadowColor='transparent';
- if(sx<.98){X.globalCompositeOperation='source-atop';X.fillStyle='rgba(0,0,0,'+(1-sx)*.35+')';X.fillRect(-KAX,-KHh,KW,KHh)}
+ if(sx<.98){X.globalCompositeOperation='source-atop';X.fillStyle='rgba(0,0,0,'+(1-sx)*.25+')';X.fillRect(-KAX,-KHh,KW,KHh)}
  X.restore()}
 // ---------- frame ----------
 function frame(t){
@@ -187,7 +187,7 @@ function frame(t){
   const f=SF;const a1=eio(cl(u,0,.35)),a2=eio(cl(u,.35,1.0));
   kp={x:lerp(f.x,KH.x,a1),y:lerp(f.y,KH.top-6,a1)+a2*260+lfl,r:lerp(f.r,0,a1)};
   if(u>.35)clip=KH.top+lfl+2;
-  const tu=cl(u,1.05,1.75);ksx=Math.cos(eio(tu)*1.42)+Math.sin(tu*PI)*.0;ksx=Math.max(.2,ksx);
+  const tu=cl(u,1.05,1.75);ksx=Math.cos(eio(tu)*1.42)+Math.sin(tu*PI)*.0;ksx=Math.max(.34,ksx)-Math.sin(cl(u,1.7,1.9)*PI)*.05;
   ka=1-cl(u,2.2,2.6);
   drawKey(kp,ksx,clip,ka*lr);
   // champagne ring at keyhole
